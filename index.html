@@ -14,6 +14,28 @@
 <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','1308453116744339');fbq('track','PageView');</script>
 <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=1308453116744339&ev=PageView&noscript=1"></noscript>
 <script>(function(){var META={whatsapp_click:'Lead',email_click:'Contact',phone_click:'Contact'};function track(name,params){if(typeof gtag==='function')gtag('event',name,params||{});if(META[name]&&typeof fbq==='function')fbq('track',META[name],params||{});}document.addEventListener('click',function(event){var a=event.target&&event.target.closest&&event.target.closest('a[href]');if(!a)return;var href=a.getAttribute('href')||'';var where={link_text:(a.textContent||'').trim().slice(0,60)};if(href.indexOf('wa.me')>-1)track('whatsapp_click',where);else if(href.indexOf('mailto:')===0)track('email_click',where);else if(href.indexOf('tel:')===0)track('phone_click',where);});})();</script>
+<!-- Keep a copy of every request. These pages hand the request to the guest's own
+     WhatsApp or email app, and that last step fails silently more often than it looks:
+     no mail client configured, a mailto: body past the ~2,000-character ceiling, or the
+     guest simply never pressing Send. The owner reads the copies in CTB Studio →
+     Solicitudes. Fire-and-forget by design: it never throws, never awaits, and never
+     delays or blocks the hand-off. sendBeacon with a text/plain body is a CORS "simple"
+     request (no preflight) and survives the tab navigating away. -->
+<script>(function(){
+  var ENDPOINT='https://ctb-leads.huizahesanjose.workers.dev/v1/leads';
+  window.ctbKeepCopy=function(o){
+    try{
+      if(!o||!o.message||!String(o.message).trim())return;
+      var body=JSON.stringify({
+        form:o.form,channel:o.channel||'email',message:String(o.message),page:location.href,
+        name:o.name||'',phone:o.phone||'',email:o.email||'',date:o.date||''});
+      var blob=new Blob([body],{type:'text/plain;charset=UTF-8'});
+      if(navigator.sendBeacon&&navigator.sendBeacon(ENDPOINT,blob))return;
+      fetch(ENDPOINT,{method:'POST',body:body,keepalive:true,
+        headers:{'content-type':'text/plain;charset=UTF-8'}}).catch(function(){});
+    }catch(e){/* a lost copy must never break the hand-off */}
+  };
+})();</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cabo Bachelorette Party Packages — See the Per-Guest Price</title>
@@ -506,6 +528,12 @@ document.getElementById('coSubmit').addEventListener('click',()=>{
   document.getElementById('coCal').href=calLink(name,detail);
   document.getElementById('coWa').href=waLink('Name: '+name+'\nEmail: '+email+'\nPayment: '+payTxt);
   document.getElementById('coMail').href='mailto:'+CFG.email+'?subject='+encodeURIComponent('Bachelorette reservation \u2014 '+name)+'&body='+encodeURIComponent(detail+'\n\nName: '+name+'\nEmail: '+email);
+  // Step one has already validated name, email and date, and `detail` holds the whole
+  // plan. This is the moment we have everything, and it is before the guest picks
+  // WhatsApp, email or the calendar in step two — any of which can be abandoned.
+  window.ctbKeepCopy({form:'bachelorette',channel:'whatsapp',
+    message:detail+'\n\nName: '+name+'\nEmail: '+email,
+    name:name,email:email,date:date});
   document.getElementById('coStep1').hidden=true;document.getElementById('coStep2').hidden=false;});
 
 /* ---- grocery data ---- */
