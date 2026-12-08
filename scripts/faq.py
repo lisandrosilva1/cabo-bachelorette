@@ -26,11 +26,14 @@ def cfg():
     # cobra el constructor. Antes se guardaba el sencillo y aquí se multiplicaba
     # por dos, y el texto del FAQ llamaba «round-trip» al precio de un sentido.
     tr = re.search(r'transferRT:\{sjd:([0-9.]+),csl:([0-9.]+)\}', raw)
+    rd = re.search(r'rideRT:\{sjd:([0-9.]+),csl:([0-9.]+)\}', raw)
     return dict(tax=num('taxRate'), deposit=num('depositRate'),
                 sjd=float(tr.group(1)), csl=float(tr.group(2)),
+                ride_sjd=float(rd.group(1)), ride_csl=float(rd.group(2)),
+                group=num('groupSize'), van=num('vanSize'),
                 chef=num('chefMeal'), barman=num('barman'), yacht=num('yacht'),
                 grocery=num('grocery'), decor=num('decor'),
-                night=num('nightBase'), late=num('nightLate'))
+                late=num('nightLate'))
 
 
 C = cfg()
@@ -39,9 +42,9 @@ usd = lambda n: '$' + format(int(round(n)), ',d')
 # The default weekend the builder itself opens with: 10 guests, 3 nights,
 # San Jose, one chef dinner, one night out.
 GUESTS = 10
-vehicles = math.ceil(GUESTS / 11)
+vehicles = math.ceil(GUESTS / C['van'])
 full_sub = (C['decor'] + C['chef'] + C['barman'] + C['sjd'] * vehicles
-            + C['grocery'] + C['yacht'] + C['night'] * vehicles)
+            + C['grocery'] + C['yacht'] + C['ride_sjd'] * vehicles)
 full_total = full_sub * (1 + C['tax'])
 full_per = full_total / GUESTS
 
@@ -98,14 +101,17 @@ QA = [
   f"long dinners; Cabo San Lucas is the marina, the clubs and the noise. Round-trip "
   f"airport transfers are {usd(C['sjd'])} per vehicle to San José and {usd(C['csl'])} to "
   f"Cabo San Lucas — one vehicle carries up to eleven of you with luggage, and past "
-  f"eleven it is a second vehicle. Twenty dollars across a weekend: choose on how you "
-  f"want the nights to feel, not on the transfer."),
+  f"eleven it is a second vehicle. Rides around town, day or night, are round trip with "
+  f"the driver waiting: {usd(C['ride_csl'])} per vehicle from Cabo San Lucas and "
+  f"{usd(C['ride_sjd'])} from San José, because the marina and the clubs are in Cabo San "
+  f"Lucas. Choose on how you want the nights to feel, then let the builder do the math."),
 
  ("Can you handle a group bigger than twelve?",
-  "Yes, and you should tell us the real number early. The chef, barman, grocery, "
-  "yacht and decor packages are priced up to twelve, and airport vehicles carry "
-  "eleven with luggage, so beyond that we add a second chef, a second vehicle, or "
-  "a bigger boat. None of it is a problem. All of it is easier with notice."),
+  f"Yes, and the builder already prices it. The chef, barman, grocery, yacht and "
+  f"decor packages cover up to {int(C['group'])} guests, and every {int(C['group'])} more "
+  f"doubles them, so thirteen to twenty-four is two of each. Each vehicle carries "
+  f"{int(C['van'])} with luggage and a second one is added on its own. Set your real "
+  f"headcount and the total is the real total."),
 ]
 
 detail = "\n".join(
@@ -153,9 +159,9 @@ out = swap(out, '<!-- FAQ-LD:START', '<!-- FAQ-LD:END -->', jsonld)
 # cambiado el día anterior. Un número suelto en un sitio que nadie vuelve a mirar
 # es exactamente el fallo que este archivo existe para evitar, así que se
 # reescribe aquí con el resto.
-desde = f'From {usd(full_per)} per guest'
-antes = len(re.findall(r'From \$[\d,]+ per guest', out))
-out = re.sub(r'From \$[\d,]+ per guest', desde, out)
+# Mayúscula o minúscula: las meta descripciones dicen «packages from $N per guest».
+antes = len(re.findall(r'[Ff]rom \$[\d,]+ per guest', out))
+out = re.sub(r'([Ff]rom) \$[\d,]+ per guest', lambda m: f'{m.group(1)} {usd(full_per)} per guest', out)
 assert antes > 0, 'no se encontró «From $N per guest» en el HTML — ¿cambió la redacción?'
 
 # Parity: every question and answer in the markup must be readable on the page.
@@ -163,6 +169,27 @@ for q, a in QA:
     assert q in out, q
     assert strip(a) in json.dumps(ld, ensure_ascii=False), q
 io.open(HTML, 'w', encoding='utf-8').write(out)
+
+# El itinerario repite la tabla de precios y el ejemplo de diez invitadas. El 8-dic-2026
+# seguía diciendo 8.5 % y $120 la noche, meses después de que cambiaran. Se reescribe aquí.
+ITIN = ROOT / 'itinerary' / 'index.html'
+it = io.open(ITIN, encoding='utf-8').read()
+subs = [
+  (r'(One chef dinner, one night out, San Jos&eacute; &mdash; )\$[\d,]+( for the group</small></div><div class="v">)\$[\d,]+',
+   lambda m: m.group(1) + usd(full_total) + m.group(2) + usd(full_per)),
+  (r'(the same weekend is )\$[\d,]+(, or )\$[\d,]+( each)',
+   lambda m: m.group(1) + usd(lean_total) + m.group(2) + usd(lean_per) + m.group(3)),
+  (r'(<small>Added to the subtotal; gratuity is not included</small></div><div class="v">)[\d.]+%',
+   lambda m: m.group(1) + f"{C['tax']*100:.1f}%"),
+  (r'(<div class="crow"><div class="k">Private rides<small>Round trip with the driver waiting, day or night, per vehicle &middot; after-midnight return adds )\$\d+(</small></div><div class="v">)\$\d+( <span style="font-size:.8rem">San Jos&eacute;</span><br>)\$\d+',
+   lambda m: m.group(1) + usd(C['late']) + m.group(2) + usd(C['ride_sjd']) + m.group(3) + usd(C['ride_csl'])),
+  (r'Private rides are \$\d+ per vehicle from Cabo San Lucas and \$\d+ from San Jos&eacute;, round trip with the driver waiting, with \$\d+ added',
+   lambda m: f"Private rides are {usd(C['ride_csl'])} per vehicle from Cabo San Lucas and {usd(C['ride_sjd'])} from San Jos&eacute;, round trip with the driver waiting, with {usd(C['late'])} added"),
+]
+for pat, fn in subs:
+    it, n = re.subn(pat, fn, it)
+    assert n == 1, f'itinerario: no encontré {pat[:50]}'
+io.open(ITIN, 'w', encoding='utf-8').write(it)
 print(f'FAQ: {len(QA)} questions, both halves from CFG.')
-print(f'Meta: «{desde}» escrito en {antes} sitio(s).')
+print(f'Meta: «from {usd(full_per)} per guest» escrito en {antes} sitio(s).')
 print(f'  full weekend {usd(full_total)} = {usd(full_per)}/guest | lean {usd(lean_total)} = {usd(lean_per)}/guest')
