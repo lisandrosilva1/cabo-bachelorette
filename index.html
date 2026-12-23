@@ -617,7 +617,7 @@ document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 renderOptions();calc();
 </script>
 <dialog class="lb" id="lightbox" aria-label="Photo viewer">
-  <figure class="lb-fig"><img id="lbImg" src="" alt=""><figcaption class="lb-cap" id="lbCap"></figcaption></figure>
+  <figure class="lb-fig"><img id="lbImg" src="" alt="" aria-hidden="true"><figcaption class="lb-cap" id="lbCap"></figcaption></figure>
   <button class="lb-btn lb-prev" id="lbPrev" aria-label="Previous photo">&#8249;</button>
   <button class="lb-btn lb-next" id="lbNext" aria-label="Next photo">&#8250;</button>
   <button class="lb-btn lb-close" id="lbClose" aria-label="Close">&times;</button>
@@ -633,6 +633,7 @@ renderOptions();calc();
     at=(i+tiles.length)%tiles.length;
     var t=tiles[at], im=t.querySelector('img'), fc=t.querySelector('figcaption');
     img.src=im.getAttribute('src'); img.alt=im.getAttribute('alt')||'';
+    img.removeAttribute('aria-hidden');
     cap.innerHTML=fc?fc.innerHTML:'';
   }
   tiles.forEach(function(t,i){
